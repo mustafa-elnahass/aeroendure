@@ -1,0 +1,5 @@
+schedule,wind_mode,energy_Wh,time_s,soc_end,stall_feasible,unmet_energy_Wh,extrapolated_queries,extrapolation_fraction,relative_energy_change_pct
+baseline,frozen,20.514309998548065,601.7214552478584,0.9510349714946682,True,0.0,0,0.0,0.0
+baseline,dynamic,20.514309998548065,601.7214552478584,0.9510349714946682,True,0.0,0,0.0,0.0
+optimized_schedule,frozen,18.431857409272826,498.1089046490893,0.9560055189028961,True,0.0,0,0.0,0.0
+optimized_schedule,dynamic,18.47809061850514,498.1089046490893,0.9558951661584896,True,0.0,0,0.0,0.25083315373877085

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sample delivery route near BIT (Haidian, Beijing) for demo/testing.
+     Exported-route demo: python -c "from aeroendure.mission import CustomMission;
+     m = CustomMission.from_gpx('examples/gpx/beijing_route.gpx', altitude_offset=120.0)" -->
+<gpx version="1.1" creator="AeroEndure demo">
+  <trk><name>bit-delivery-loop</name><trkseg>
+    <trkpt lat="39.90690" lon="116.43750"><ele>54.0</ele></trkpt>
+    <trkpt lat="39.90780" lon="116.43980"><ele>55.0</ele></trkpt>
+    <trkpt lat="39.90860" lon="116.44260"><ele>56.5</ele></trkpt>
+    <trkpt lat="39.90740" lon="116.44420"><ele>57.0</ele></trkpt>
+    <trkpt lat="39.90560" lon="116.44380"><ele>56.0</ele></trkpt>
+    <trkpt lat="39.90450" lon="116.44100"><ele>55.0</ele></trkpt>
+    <trkpt lat="39.90520" lon="116.43860"><ele>54.5</ele></trkpt>
+  </trkseg></trk>
+</gpx>

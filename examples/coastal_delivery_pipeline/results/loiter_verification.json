@@ -1,0 +1,37 @@
+{
+  "mission": "LoiterMission",
+  "pattern": "circle",
+  "radius_m": 80.0,
+  "loops": 2.0,
+  "sampled_points": 100,
+  "radius_max_abs_error_m": 0.0010848889837831166,
+  "path_length_m": 1005.3050479671097,
+  "analytic_length_m": 1005.3096491487338,
+  "path_length_abs_error_m": 0.004601181624138917,
+  "turn_power_enabled": true,
+  "turn_load_factor_min": 1.053121605454582,
+  "turn_load_factor_max": 1.0818807497566318,
+  "results": [
+    {
+      "strategy": "Baseline",
+      "energy_Wh": 1.878045704263584,
+      "time_s": 55.850280442617205,
+      "soc_end": 0.9954776629733844
+    },
+    {
+      "strategy": "Acceleration-constrained trajectory (SLSQP)",
+      "energy_Wh": 1.832323483055622,
+      "time_s": 62.407373647418225,
+      "soc_end": 0.9955877621543783,
+      "optimizer_success": true,
+      "stall_feasible": true,
+      "acceleration_limit_mps2": 0.75,
+      "max_abs_longitudinal_accel_mps2": 0.7499999280500002,
+      "acceleration_feasible": true
+    }
+  ],
+  "limitations": [
+    "The optimizer changes the speed schedule on fixed circular geometry; it does not design the loiter path.",
+    "Zero-wind synthetic/ISA environment; no aircraft-level or closed-loop controller validation."
+  ]
+}

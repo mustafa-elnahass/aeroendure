@@ -1,0 +1,351 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=24mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue,pdftitle={Wind-Aware Speed-Trajectory and Waypoint-Candidate Study},pdfauthor={AeroEndure Research Software Study}}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+\renewcommand{\arraystretch}{1.15}
+\graphicspath{{./}}
+
+\title{\textbf{Wind-Aware Speed-Trajectory and Waypoint-Candidate Study for an Electric Fixed-Wing Delivery Mission}\\[0.4em]\large An Executable Research Pipeline in AeroEndure v2.4.6}
+\author{AeroEndure Research Software Study}
+\date{19 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This report documents an end-to-end, reproducible coastal delivery benchmark executed inside AeroEndure. The case couples a four-dimensional synthetic environmental field, an electric fixed-wing reduced-order model, a lithium battery model, payload-dependent delivery mass, wind-aware stall checks, and speed-schedule optimisation along prescribed waypoint geometries. Five intermediate waypoint candidates are evaluated using an acceleration-constrained SLSQP formulation. A controlled comparison then evaluates identical baseline and optimised speed schedules with frozen and time-updated wind queries. The lowest-energy feasible candidate among the five sampled geometries uses a midpoint northing of 1,750 m and draws 17.612 Wh over 10.451 km in 479.54 s. The path-frame model retains crosswind components in relative-airspeed magnitude, while remaining a reduced-order prescribed-ground-track approximation. This is a finite candidate result, not a global route optimum. The included weather field is synthetic and is used only for software and method testing; no real coastal meteorological data, aircraft calibration, or aircraft-level validation are claimed. The report also documents the remaining scope limits, GUI mission-selection checks, loiter geometry verification, and practical sources for a subsequent real-data study.
+\end{abstract}
+
+\textbf{Keywords:} electric fixed-wing aircraft; coastal wind; delivery mission; battery energy; speed scheduling; environmental interpolation; numerical optimisation; reproducibility.
+
+\section{Purpose and scope}
+
+The objective is to exercise the environmental-data-to-mission pipeline for a civil electric fixed-wing delivery scenario. The case deliberately includes an environmental field with spatial, temporal, and altitude gradients so that environmental interpolation, along-track wind effects and crosswind contributions to airspeed can be tested. The work is an offline computational benchmark. It is not a flight plan, operational guidance product, certified performance prediction, or evidence that a specific aircraft can achieve the reported values.
+
+The experiment answers four bounded questions:
+\begin{enumerate}
+  \item Does an uploaded environmental dataset actually feed the AeroEndure mission simulation rather than merely appearing in a preview?
+  \item Can a selected delivery mission complete its simulation and optimisation pipeline without the previously observed undefined-wind exception?
+  \item How do five predeclared waypoint geometries compare under the same synthetic environmental field?
+  \item For a fixed geometry and fixed speed schedule, does resampling the wind as mission time advances alter the predicted energy relative to a frozen/pre-sampled wind assumption?
+\end{enumerate}
+
+The software includes automatic interpolation selection. A regular, complete tensor grid is handled using multilinear interpolation; the benchmark resolves automatically to that method. Automatic selection is structural: it does not establish that the dataset is meteorologically representative of the whole mission.
+
+\section{Software pipeline}
+
+The benchmark is executed through AeroEndure's own modules, not an external substitute simulator. The data path is:
+\begin{center}
+\fbox{CSV environmental samples}
+$\rightarrow$ \fbox{\texttt{EnvDataRecord}}
+$\rightarrow$ \fbox{\texttt{EnvDataEnvironment(auto)}}
+$\rightarrow$ \fbox{\texttt{DeliveryMission}}
+$\rightarrow$ \fbox{\texttt{AeroEndureFramework}}
+$\rightarrow$ \fbox{optimiser, diagnostics and plots}.
+\end{center}
+The uploaded data override is passed to the framework's environment interface. The environment maps local mission coordinates to geographic coordinates about a declared origin, applies the mission-time offset, interpolates wind and available air-state variables, transforms the full wind vector into a local path frame, and records query provenance and extrapolation. If no valid horizontal wind vector is available, the pipeline fails explicitly rather than inserting a fabricated horizontal wind.
+
+For this study, the input is \texttt{coastal\_benchmark.csv}; the interpolation request is \texttt{auto}, which resolves to multilinear over the varying time, latitude, longitude and altitude axes. The mission uses mission-relative seconds with a zero offset. All reported route-study environmental queries are inside the synthetic data bounds.
+
+\section{Environmental dataset}
+
+The deterministic dataset contains 375 samples arranged as a complete $5\times5\times5\times3$ tensor grid: five mission-relative times (0, 900, 1,800, 2,700 and 3,600 s), five latitudes from 36.80$^\circ$ to 37.00$^\circ$, five longitudes from $-76.05^\circ$ to $-75.85^\circ$, and three geometric altitudes (80, 120 and 200 m). The field includes smooth eastward/northward wind variations over space, time and height, and synthetic temperature and pressure.
+
+\begin{table}[H]
+\centering
+\caption{Environmental dataset summary.}
+\begin{tabular}{ll}
+\toprule
+Property & Value \\
+\midrule
+Data kind & Synthetic, deterministic; not observation/reanalysis/forecast \\
+Samples & 375 \\
+Grid shape & $5$ time $\times 5$ latitude $\times 5$ longitude $\times 3$ altitude \\
+Time range & 0--3,600 s, mission-relative \\
+Latitude range & 36.80--37.00$^\circ$ \\
+Longitude range & $-76.05$--$-75.85^\circ$ \\
+Altitude range & 80--200 m \\
+Wind components & $u$ eastward, $v$ northward, $w=0$ in synthetic field \\
+Interpolation selected & Multilinear (automatic recommendation) \\
+Queries outside domain in the route study & 0 of 30 per evaluated schedule \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The dataset is designed to test software behaviour, not to mimic a particular coastal weather event. Its gradients are smooth and deterministic; its values are not calibrated against a station, buoy, radiosonde, forecast, or reanalysis product. It must not be used as evidence of real coastal wind climatology.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{environment_wind_field.png}
+\caption{Synthetic coastal-like horizontal wind vectors at the reference time and altitude.}
+\end{figure}
+
+\section{Aircraft, battery and mission configuration}
+
+The aircraft is a generic electric fixed-wing model. The aerodynamic and electrical values are declared benchmark assumptions; they were not estimated from a flight-test dataset.
+
+\begin{table}[H]
+\centering
+\caption{Aircraft and battery parameters used in the simulation.}
+\begin{tabular}{lll}
+\toprule
+Parameter & Value & Interpretation \\
+\midrule
+Aircraft mass & 5.0 kg & Base vehicle mass \\
+Wing area & 0.45 m$^2$ & Reference planform area \\
+Zero-lift drag coefficient & 0.032 & $C_{D0}$ \\
+Induced drag factor & 0.075 & Parabolic-polar factor $k$ \\
+Propulsive efficiency & 0.78 & Reduced-order efficiency \\
+Maximum lift coefficient & 1.35 & $C_{L,\max}$ \\
+Battery type & Lithium model & Reduced-order battery model \\
+Nominal voltage & 22.2 V & $V_{\mathrm{nom}}$ \\
+Nominal capacity & 20 Ah & $Q_{\mathrm{nom}}$ \\
+Internal resistance & 0.025 $\Omega$ & $R_{\mathrm{int}}$ \\
+Nominal battery energy & 444 Wh & $22.2\times20$ Wh \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The delivery mission has a start point $(0,0,100)$ m, an intermediate waypoint $(5,000,y,120)$ m and a destination $(10,000,3,000,120)$ m in local coordinates. The leg payload settings are 1.5 kg and 0.5 kg, respectively, and the nominal baseline ground speed is 18 m/s. The mission is discretised at $N=30$ path samples for the optimisation study. Ground-speed bounds are 12--28 m/s. Climb-power and coordinated-turn-power terms are enabled, and the stall constraint uses a 1.05 margin.
+
+\section{Model and optimisation formulation}
+
+The model is deliberately reduced order. At each path sample, AeroEndure constructs an orthonormal local frame whose first axis is the path tangent $\hat{\mathbf{t}}$ and whose remaining axes span the cross-track plane. The inertial wind vector is transformed into this frame as $\mathbf{w}_{p}=[w_\parallel,w_{n},w_{b}]^T$. For a prescribed ground-track direction, the air-relative velocity and its magnitude are evaluated as
+\begin{equation}
+  \mathbf{V}_{a,p}= [V_g,0,0]^T-\mathbf{w}_{p},\qquad
+  V_a=\sqrt{(V_g-w_\parallel)^2+w_n^2+w_b^2}.
+\end{equation}
+Unlike the earlier along-track-only approximation, cross-track wind is retained in the airspeed magnitude and therefore affects dynamic pressure, drag, required lift and stall checks. This is still not a full lateral flight-dynamics model: it does not solve crab angle, sideslip, control-surface authority, crosswind operational limits or a closed-loop ground-track controller. It assumes the prescribed ground track is kinematically maintained.
+
+Required lift is checked using the load-factor-aware form
+\begin{equation}
+  C_{L,\mathrm{req}}=\frac{2nmg}{\rho S V_a^2},\qquad
+  C_{L,\mathrm{req}}\leq C_{L,\max}.
+\end{equation}
+The stall margin of 1.05 is applied in the ground-speed lower-bound calculation, rather than by dividing $C_{L,\max}$ by 1.05. In the path frame, the forward-flight lower bound is
+\begin{equation}
+  V_{g,\min}=w_\parallel+\sqrt{\max\left(0,(1.05V_{\mathrm{stall}})^2-w_n^2-w_b^2\right)}.
+\end{equation}
+Here $V_{\mathrm{stall}}$ includes the local density, payload-dependent mass, wing area, maximum lift coefficient and the reduced-order turn load factor. The bound assumes the forward-flight branch and does not replace a lateral-control feasibility check. The coordinated-turn load factor is approximated from path curvature by $n=\sqrt{1+(V_g^2\kappa/g)^2}$ when the turn-power option is enabled. The aerodynamic drag polar is
+\begin{equation}
+  C_D=C_{D0}+k C_{L,\mathrm{req}}^2,\qquad
+  D=\tfrac12\rho V_a^2 S C_D,\qquad
+  P_{\mathrm{prop}}=D V_a/\eta_{\mathrm{prop}}.
+\end{equation}
+The framework adds its configured positive-climb power term and propagates the resulting demand through the lithium-battery model. Descending-flight regeneration is not modelled. These equations identify the principal dependencies; they do not turn the model into a validated aircraft performance model.
+
+For path segment length $\Delta s_i$ and adjacent ground-speed samples $v_i,v_{i+1}$, the acceleration-constrained optimiser uses a piecewise-constant tangential acceleration estimate
+\begin{equation}
+  a_{t,i}=\frac{v_{i+1}^2-v_i^2}{2\Delta s_i},\qquad
+  |a_{t,i}|\leq 0.75\;\mathrm{m\,s^{-2}}.
+\end{equation}
+The optimiser minimises the framework's integrated battery-energy objective subject to speed bounds, stall-related constraints, and this acceleration bound. The 0.75 m/s$^2$ value is an illustrative benchmark constraint, not a value derived from aircraft actuator, propulsion, structural or pilot-response data. The constraint does not impose a jerk bound or a full longitudinal dynamics model.
+
+\section{Waypoint-candidate experiment}
+
+Five candidate midpoint northings were tested: 500, 1,750, 3,000, 4,250 and 5,500 m. Each candidate retains the same start, destination and intermediate waypoint east coordinate. Each uses the frozen/pre-sampled environment and the same acceleration-constrained SLSQP configuration (maximum 300 iterations, tolerance $10^{-8}$). Only converged, stall-feasible, energy-feasible, acceleration-feasible and in-domain results are eligible for the best-sampled-route summary.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth]{route_candidates.png}
+\caption{Five prescribed waypoint polylines considered in the finite geometry sweep.}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Five-candidate waypoint sweep. All five optimiser cases converged, met the declared stall and acceleration checks, and had zero environmental extrapolation.}
+\begin{tabular}{rrrrr}
+\toprule
+Midpoint $y$ (m) & Distance (m) & Energy (Wh) & Duration (s) & Max $|a_t|$ (m/s$^2$) \\
+\midrule
+500 & 10,615.1 & 17.906 & 490.94 & 0.1963 \\
+1,750 & 10,451.3 & 17.612 & 479.54 & 0.2160 \\
+3,000 & 10,831.0 & 18.432 & 498.11 & 0.2133 \\
+4,250 & 11,716.1 & 20.325 & 544.75 & 0.1950 \\
+5,500 & 13,023.2 & 22.986 & 616.10 & 0.1707 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The best result among the five tested geometries is the candidate with midpoint northing 1,750 m: 17.612 Wh over 10,451.3 m in 479.54 s. It is not a global optimum because the search is a finite sample of five predeclared routes. The route candidates are polylines with instantaneous direction changes at the waypoint. They are not smoothed with turn-radius-constrained fillets, and the route study does not enforce obstacle avoidance, terrain clearance or a minimum turning radius.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\linewidth]{route_energy_time_tradeoff.png}
+\caption{Energy--duration comparison for the sampled candidates.}
+\end{figure}
+
+\section{Reference-geometry optimiser comparison}
+
+A separate comparison was run on the reference geometry with midpoint northing 3,000 m. It includes a constant-speed baseline, full-horizon L-BFGS-B, the new acceleration-constrained SLSQP solver, and the existing smoothed/time-limited SLSQP formulation.
+
+\begin{table}[H]
+\centering
+\caption{Reference geometry results. A solver-completed but non-converged strategy is retained as a diagnostic and is not treated as an optimum.}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}Xrrrr}
+\toprule
+Strategy & Energy (Wh) & Time (s) & Converged? & Interpretation \\
+\midrule
+Constant-speed baseline & 20.514 & 601.72 & -- & Reference \\
+L-BFGS-B full horizon & 18.432 & 498.11 & Yes & No acceleration cap \\
+Acceleration-constrained SLSQP & 18.432 & 498.11 & Yes & Feasible under stated checks \\
+Smoothed/time-limited SLSQP & 18.454 & 497.56 & No & Diagnostic only \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The acceleration-constrained solution reaches a maximum sampled tangential acceleration magnitude of 0.2133 m/s$^2$, below the configured 0.75 m/s$^2$ limit. It also satisfies the configured stall and battery-energy feasibility checks. L-BFGS-B converges to a similar energy/time pair on this reference case, but its formulation has no acceleration constraint; its result is not used as a claim of acceleration-bounded trajectory feasibility. The smoothed/time-limited SLSQP run completed its configured 25 iterations but did not converge; its energy value is shown for transparency and is excluded from the valid-optimum set.
+
+The acceleration-constrained energy is about 10.15\% below the constant-speed baseline, but the optimised mission is also materially shorter (498.11 s versus 601.72 s). The framework's duration-matched stall-aware comparison gives about 0.214\% energy saving. Therefore, the raw 10.15\% comparison must not be described as a pure energy-efficiency gain: it is influenced strongly by the different mission duration and speed schedule.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\linewidth]{speed_schedule_comparison.png}
+\caption{Optimised ground-speed schedule on the prescribed reference geometry, compared with the constant-speed baseline.}
+\end{figure}
+
+\section{Frozen versus time-updated wind}
+
+To isolate environmental time sampling, the study evaluates the same constant-speed baseline and the same acceleration-constrained optimised speed schedule under two environmental query modes. The route geometry and the speed schedule are held fixed in each paired comparison. The dynamic case advances the environmental query time with mission time; it does not update the route online or rerun an adaptive guidance controller.
+
+\begin{table}[H]
+\centering
+\caption{Paired wind-mode evaluation on identical schedules.}
+\begin{tabular}{lrrrr}
+\toprule
+Schedule & Frozen energy (Wh) & Time-updated energy (Wh) & Difference (\%) & Duration (s) \\
+\midrule
+Constant-speed baseline & 20.514 & 20.514 & 0.000 & 601.72 \\
+Optimised schedule & 18.432 & 18.478 & +0.251 & 498.11 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The dynamic resampling increases the optimised-schedule energy by approximately 0.251\% in this synthetic field, while mission duration is unchanged because the speed schedule is fixed. The baseline energy is unchanged to the reported precision. The difference is a controlled sensitivity result for the generated field; it is not evidence that real forecasts would change energy by 0.251\% in general. Actual sensitivity depends on the real wind vector, its along-track component, data resolution, timing, vertical representativeness and mission geometry.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{wind_mode_energy_comparison.png}
+\caption{Frozen and time-updated environmental evaluation of identical speed schedules.}
+\end{figure}
+
+\section{Loiter geometry verification}
+
+The user-reported concern that a loiter optimiser appeared to recommend a straight line was checked at the mission-plan geometry level. For a test case with radius 80 m, two loops and 100 path points, the mission plan generated a circular path. The maximum radial discretisation error was 0.001085 m. The computed path length was 1,005.305 m compared with the analytic two-lap circumference of 1,005.310 m, a difference of approximately 0.0046 m.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.72\linewidth]{loiter_geometry_verification.png}
+\caption{The verified two-loop circular LoiterMission geometry.}
+\end{figure}
+
+The optimiser changes the speed schedule along the already-defined circle; it does not redesign the loiter geometry. In a separate zero-wind/ISA check with the same 5 kg fixed-wing and lithium-battery parameter set, the constant-speed baseline used 1.878 Wh over 55.85 s, while the acceleration-constrained schedule converged at 1.832 Wh over 62.41 s. The maximum sampled tangential acceleration reached 0.750 m/s$^2$, at the declared illustrative constraint. The shorter-energy result is accompanied by a longer duration; a duration-matched comparison is effectively neutral (about 0.0006\%). This demonstrates speed scheduling on a circle, not a redesigned path or full closed-loop aircraft loiter controller. The updated animation labels the route as prescribed geometry.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\linewidth]{loiter_speed_schedule.png}
+\caption{Baseline and optimised speed schedules along the fixed circular loiter geometry.}
+\end{figure}
+
+\section{Mission-selection pipeline checks}
+
+A GUI-worker smoke test selected each of the five available mission types in turn: Loiter, Climb/Cruise, Delivery, Mapping and Search/Rescue. Each mission plan was built and its worker returned a result without the previous `wind is undefined (multilinear)` exception. The optimiser was deliberately limited to two iterations; in this run none of the five optimisers converged, so these checks establish pipeline execution and failure handling only, not a valid optimised schedule or scientific performance.
+
+The same run exposed an important data-coverage issue. For the specific smoke configurations used here, the fraction of environmental queries outside the synthetic example grid was: Loiter 74.0\%, Climb/Cruise 47.0\%, Delivery 31.3\%, Mapping 41.3\%, and Search/Rescue 47.8\%. The nearest-sample fallback can return a numerical value, but these extrapolated queries do not constitute an in-domain environmental study. AeroEndure records query count, out-of-domain count/fraction and the selected interpolation method, and the GUI warns when coverage is poor. A user must resize or reposition a mission, or supply a dataset whose spatial, temporal and vertical bounds cover the whole mission.
+
+\begin{table}[H]
+\centering
+\caption{Coverage diagnostics from the five GUI-worker smoke configurations. The two-iteration optimiser budget was intentionally insufficient for convergence.}
+\begin{tabular}{lrr}
+\toprule
+Mission type & Extrapolated query fraction & Optimiser converged? \\
+\midrule
+Loiter & 74.0\% & No \\
+Climb/Cruise & 47.0\% & No \\
+Delivery & 31.3\% & No \\
+Mapping & 41.3\% & No \\
+Search/Rescue & 47.8\% & No \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Software verification record}
+
+The following checks were completed on the modified working copy:
+\begin{itemize}
+  \item Focused path-frame wind, environmental-data, framework and converter regression tests: 79 passed, 0 failed (14 warnings; warnings include documented model caps, expected extrapolation and deliberately empty stall-envelope cases).
+  \item Additional energy, mission, optimizer, solar, vehicle, physics-integrity, algorithm-selection, module, sensitivity, visualization and audit partitions passed. Across all completed partitions: 278 passed and 3 long Monte Carlo tests were deselected.
+  \item GUI tab smoke tests: 10 passed, 1 long Monte Carlo test deselected; plot-viewer tests: 4 passed; GUI end-to-end test: 1 passed.
+  \item Five-mission GUI worker smoke test: all five mission builders/workers returned without the undefined-wind failure; the deliberately tiny iteration budget means no convergence claim is made for those smoke runs.
+  \item Coastal delivery benchmark: executed from \texttt{examples/coastal\_delivery\_pipeline/run\_pipeline.py}; five route candidates converged, with zero environmental extrapolation in the benchmark study.
+  \item Loiter plan geometry: analytic circle and path-length regression check passed within the reported discretisation tolerances.
+\end{itemize}
+
+The combined one-shot pytest invocation repeatedly exceeded the available runtime window. The 278 executed tests were therefore run in partitions; three long Monte Carlo tests were deselected. This is a partitioned pass, not a completed monolithic full-suite run. The evidence above is not a claim that every optional integration, Monte Carlo configuration, platform or Python-version combination has been verified.
+
+\section{Real coastal data options}
+
+The generated benchmark is suitable for testing the software pipeline; it is not suitable as a meteorological input for a thesis conclusion. For a real-data follow-up, the following sources are relevant:
+
+\begin{itemize}
+  \item \textbf{ERA5 hourly single levels:} global hourly reanalysis from 1940 onward, regridded to a 0.25$^\circ$ regular latitude--longitude atmospheric grid. The single-level parameter catalogue includes 100 m eastward and northward wind components. It is a suitable historical starting point, but its approximately 25 km grid spacing is coarse for a short coastal route and its 100 m winds are AGL. Convert to the altitude convention used by AeroEndure and check the domain before running the mission \cite{era5,era5pug}.
+  \item \textbf{Open-Meteo Historical Weather API:} provides CSV export and includes 100 m wind speed and direction variables. Its underlying historical products vary in resolution and model source; explicitly select a consistent source model for a comparative study and document the selected model, units and licence \cite{openmeteo}.
+  \item \textbf{NOAA HRRR:} the NOAA READY guide describes hourly 3 km HRRR forecast fields over the United States and southern Canada, including surface and upper-level wind fields. This is a potentially better-resolved forecast source for a US coastal case, but it requires a GRIB conversion workflow before it can enter the current CSV/classic-NetCDF importer \cite{hrrr}.
+  \item \textbf{NOAA ISD and NDBC:} station and buoy observations are valuable as independent reference checks. They are point observations rather than a complete gridded 4-D environment; sensor height and wind-direction convention must be preserved. NDBC defines wind direction as the direction from which the wind comes, clockwise from true north, and documents height-standardised 10 m and 20 m products \cite{isd,ndbcobs,ndbcheight}.
+\end{itemize}
+
+For a first actual-data experiment, the included conversion helper accepts one Open-Meteo CSV per location with \texttt{time}, \texttt{wind\_speed\_100m} and \texttt{wind\_direction\_100m}, plus a manifest containing latitude, longitude and terrain elevation. It converts meteorological direction-from data into eastward/northward components and approximates the corresponding MSL level from the AGL height. It deliberately does not fill vertical wind, temperature or pressure. The user must verify source model, timestamps, terrain datum, variable units, data licence and spatial coverage. If a single fixed-height layer is used, mission queries at other altitudes should be flagged rather than treated as valid vertical interpolation.
+
+For a thesis comparison of pre-issued and updated wind information, use an archived forecast product (for example the Open-Meteo \href{https://open-meteo.com/en/docs/historical-forecast-api}{Historical Forecast API} or \href{https://open-meteo.com/en/docs/single-runs-api}{Single Runs API}) and retain forecast initialisation time, model identity and lead time. The Historical Forecast archive provides past forecasts from around 2022; Single Runs exposes the horizon of individual runs. The Historical Weather API is retrospective. The present AeroEndure pipeline evaluates a preloaded time-indexed field; it does not fetch live forecast updates or replan online. Its frozen/time-updated sensitivity test keeps the route and speed schedule fixed and must not be described as real-time adaptive guidance.
+
+Real data can change along-track wind, aerodynamic power, mission time, battery energy, stall margin and candidate ranking. The direction and magnitude of that change cannot be asserted without downloading, validating and running the selected data product. In particular, reanalysis is not a substitute for the forecast that would have been available at a particular departure time.
+
+\section{Limitations and next research steps}
+
+The present study does not include continuous 2-D/3-D free-route optimisation, turn-radius-constrained waypoint smoothing, obstacle avoidance, terrain clearance, bank-angle constraints, jerk or actuator constraints, structural-load constraints, propeller/motor maps calibrated to a real system, a 6-DoF flight dynamics model, real battery test data, aircraft flight tests, or online adaptive flight guidance. The coordinated-turn power model is a reduced-order energy term; it does not by itself guarantee the route is dynamically trackable around the polyline corners.
+
+The most important next technical additions for a stronger path/trajectory thesis study are: (i) real-data adapters for forecast/reanalysis files with explicit vertical-datum handling; (ii) a continuous route-shape parameterisation with curvature, bank-angle and minimum-turn-radius constraints; (iii) a robust battery/propulsion parameter set from manufacturer data or bench measurements; (iv) a forecast-issue-time and lead-time experiment, rather than only frozen/time-updated sampling; and (v) a multi-date or multi-initialisation sensitivity/uncertainty analysis. Those are research extensions, not capabilities claimed by this benchmark.
+
+\section{Conclusion}
+
+The modified AeroEndure pipeline completes the synthetic coastal fixed-wing delivery benchmark end to end. The updated path-frame wind treatment retains crosswind components in relative airspeed and in the stall lower-bound calculation. The out-of-domain missing-wind fallback no longer returns an invalid interpolator corner when valid paired wind samples exist, the GUI worker completes all five tested mission selections, and report generation retains failed-optimizer diagnostics rather than crashing when no strategy converges. The best of the five prescribed route candidates is the 1,750 m midpoint case at 17.612 Wh and 479.54 s. The acceleration-constrained optimizer converges on the reference route, while the separate smoothed SLSQP run remains non-converged within its iteration budget. The loiter geometry check confirms a circular two-lap path.
+
+These results demonstrate software integration and a reproducible numerical example only. Real coastal weather, aircraft-specific calibration, dynamically feasible route redesign and system-level validation remain necessary before making stronger physical-performance claims.
+
+\begin{thebibliography}{9}
+\bibitem{era5}
+Hersbach, H. et al. (2023). \emph{ERA5 hourly data on single levels from 1940 to present}. Copernicus Climate Change Service (C3S), ECMWF. DOI: \href{https://doi.org/10.24381/cds.adbb2d47}{10.24381/cds.adbb2d47}. Dataset overview: \url{https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels?tab=overview}.
+
+\bibitem{era5pug}
+ECMWF. (2025, updated). \emph{ERA5 hourly time-series data on single levels: Product User Guide}. \url{https://confluence.ecmwf.int/pages/viewpage.action?pageId=639213149}.
+
+\bibitem{openmeteo}
+Zippenfenig, P. (2023). \emph{Open-Meteo.com Weather API}. Historical Weather API documentation. DOI: \href{https://doi.org/10.5281/ZENODO.7970649}{10.5281/ZENODO.7970649}. \url{https://open-meteo.com/en/docs/historical-weather-api}.
+
+\bibitem{hrrr}
+NOAA Air Resources Laboratory. (n.d.). \emph{READY: Gridded Forecast Meteorological Data}. \url{https://www.ready.noaa.gov/READYmetdata.php}.
+
+\bibitem{isd}
+NOAA National Centers for Environmental Information. (n.d.). \emph{Global Hourly -- Integrated Surface Database}. \url{https://www.ncei.noaa.gov/products/land-based-station/integrated-surface-database}.
+
+\bibitem{ndbcobs}
+NOAA National Data Buoy Center. (n.d.). \emph{Standard meteorological observation definitions}. \url{https://www.ndbc.noaa.gov/obsdes.shtml}.
+
+\bibitem{ndbcheight}
+NOAA National Data Buoy Center. (n.d.). \emph{Wind-height adjustment for C-MAN and buoy observations}. \url{https://www.ndbc.noaa.gov/faq/adjust_wind.shtml}.
+\end{thebibliography}
+
+\end{document}
