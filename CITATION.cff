@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+title: AeroEndure -- an aerospace environmental, mission and energy-analysis framework
+message: >-
+  If you use AeroEndure in your work, please cite this software.
+authors:
+  - given-names: Mustafa
+    family-names: Elnahass
+    affiliation: "School of Aerospace Engineering, Beijing Institute of Technology"
+version: "2.5.0"
+date-released: "2026-12-19"
+license: MIT
+keywords:
+  - aerospace
+  - fixed-wing aircraft
+  - UAV
+  - energy optimization
+  - endurance
+  - Monte Carlo uncertainty quantification
+  - optimal control

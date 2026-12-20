@@ -1,0 +1,23 @@
+# Python bytecode and caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Build and packaging products
+build/
+dist/
+*.egg-info/
+
+# Local virtual environments and editor state
+.venv/
+venv/
+.env
+.idea/
+.vscode/
+
+# Local runtime output (keep committed reproducible benchmark results explicitly)
+*.log
+.DS_Store
+Thumbs.db

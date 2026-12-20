@@ -1,0 +1,22 @@
+include README.md
+include LICENSE
+include CHANGELOG.md
+include CITATION.cff
+include CONTRIBUTING.md
+include pyproject.toml
+include check_setup.py
+include run_integration_demo.py
+include run_gui.bat
+include run_demo.bat
+include install_requirements.bat
+recursive-include docs *.md *.txt *.pdf *.docx
+recursive-include references *.md *.bib *.txt
+recursive-include examples/coastal_delivery_pipeline *.py *.csv *.md *.json *.png *.tex *.bib *.pdf
+recursive-include tests *.py
+recursive-include .github *.yml *.yaml *.md
+prune build
+prune dist
+prune *.egg-info
+prune .pytest_cache
+prune __pycache__
+global-exclude *.py[cod] *.log *.aux *.out .DS_Store Thumbs.db
